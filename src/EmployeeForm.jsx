@@ -36,10 +36,13 @@ export default function EmployeeForm({ initial, onSave, onCancel }) {
         </label>
         <label>Department
           <select value={form.department} onChange={set('department')}>
-            {['Production', 'Machining', 'Quality', 'Stores', 'Maintenance', 'Admin'].map((d) => (
+            {['Production', 'Machining', 'Quality', 'Stores', 'Maintenance', 'Admin', 'Accountant', 'Design', 'Management'].map((d) => (
               <option key={d} value={d}>{d}</option>
             ))}
           </select>
+        </label>
+        <label>Date of Joining
+          <input type="date" value={form.doj} onChange={set('doj')} />
         </label>
 
         <button
@@ -52,9 +55,6 @@ export default function EmployeeForm({ initial, onSave, onCancel }) {
 
         {showMore && (
           <div className="emp-form-more">
-            <label>Date of Joining
-              <input type="date" value={form.doj} onChange={set('doj')} />
-            </label>
             <label>PF / UAN Number
               <input value={form.uan} onChange={set('uan')} placeholder="12-digit UAN" />
             </label>

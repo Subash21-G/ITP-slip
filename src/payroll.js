@@ -4,36 +4,26 @@ export function calcDaysPresent(attendance) {
   return Math.max(0, attendance.workingDays - attendance.paidLeave - attendance.lopDays)
 }
 
-// If a daily (8 Hrs) rate is set, Basic Pay is derived from it x days present,
-// overriding any manually typed Basic value. Days present already excludes
-// LOP days here, so calcLop (below) must not deduct LOP a second time.
-export function effectiveBasic(earnings, attendance) {
-  return attendance.eightHrPay > 0 ? attendance.eightHrPay * calcDaysPresent(attendance) : earnings.basic
-}
-
 export function calcOtPay(attendance) {
   return attendance.otHours * attendance.otRate
 }
 
-// LOP is deducted pro-rata from the fixed, attendance-linked earnings components —
-// only when Basic Pay is a flat manual amount. When Basic Pay is daily-rate driven
-// (8 Hrs Pay set), LOP is already excluded via calcDaysPresent, so skip it here.
+// LOP is deducted pro-rata from the fixed, attendance-linked earnings components.
+// Basic Pay is the full month (8 Hrs Pay x Working Days), so absences come off here.
 export function calcLop(earnings, attendance) {
-  if (attendance.eightHrPay > 0) return 0
   const payable = earnings.basic + earnings.hra + earnings.conveyance + earnings.specialAllowance
   const perDay = attendance.workingDays > 0 ? payable / attendance.workingDays : 0
   return perDay * attendance.lopDays
 }
 
 export function calcGross(earnings, attendance) {
-  const basic = effectiveBasic(earnings, attendance)
   const canteenAllowance = earnings.canteenEnabled ? earnings.canteenAllowance : 0
-  return basic + earnings.hra + earnings.conveyance + calcOtPay(attendance) +
+  return earnings.basic + earnings.hra + earnings.conveyance + calcOtPay(attendance) +
     earnings.incentive + earnings.specialAllowance + canteenAllowance
 }
 
 export function calcPf(deductions, earnings, attendance) {
-  return (deductions.pfPercent / 100) * effectiveBasic(earnings, attendance)
+  return (deductions.pfPercent / 100) * earnings.basic
 }
 
 export function calcTotalDeductions(deductions, earnings, attendance) {
@@ -44,4 +34,17 @@ export function calcTotalDeductions(deductions, earnings, attendance) {
 
 export function calcNetPay(earnings, deductions, attendance) {
   return calcGross(earnings, attendance) - calcTotalDeductions(deductions, earnings, attendance)
+}
+
+// monthIndex 0 = January; day 0 of the next month is the last day of this one (handles leap years).
+export function daysInMonth(monthIndex, year) {
+  return new Date(year, monthIndex + 1, 0).getDate()
+}
+
+// Weekly off is Sunday: count Sundays in the chosen month.
+export function countSundays(monthIndex, year) {
+  const days = daysInMonth(monthIndex, year)
+  let n = 0
+  for (let d = 1; d <= days; d++) if (new Date(year, monthIndex, d).getDay() === 0) n++
+  return n
 }

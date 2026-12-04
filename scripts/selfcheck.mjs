@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { calcOtPay, calcLop, calcGross, calcPf, calcTotalDeductions, calcNetPay, effectiveBasic, calcDaysPresent } from '../src/payroll.js'
+import { calcOtPay, calcLop, calcGross, calcPf, calcTotalDeductions, calcNetPay, calcDaysPresent, countSundays, daysInMonth } from '../src/payroll.js'
 
-const attendance = { workingDays: 26, paidLeave: 0, lopDays: 2, otHours: 10, otRate: 50, eightHrPay: 0 }
+const attendance = { workingDays: 26, paidLeave: 0, lopDays: 2, otHours: 10, otRate: 50 }
 const earnings = {
   basic: 15000, hra: 3000, conveyance: 1000, incentive: 500, specialAllowance: 500,
   canteenEnabled: true, canteenAllowance: 200,
@@ -43,19 +43,20 @@ assert.equal(calcGross(disabled, attendance), expectedGross - earnings.canteenAl
 const disabledDed = { ...deductions, canteenEnabled: false }
 assert.equal(calcTotalDeductions(disabledDed, earnings, attendance), expectedDeductions - 400, 'Disabled canteen deduction must not count in total')
 
-// 8 Hrs Pay, when set, overrides Basic Pay with daily-rate x derived days present
-const withDailyRate = { ...attendance, eightHrPay: 600 }
-assert.equal(effectiveBasic(earnings, withDailyRate), 600 * calcDaysPresent(attendance), '8 Hrs Pay should drive Basic Pay off derived Days Present')
-assert.equal(effectiveBasic(earnings, attendance), earnings.basic, 'Basic Pay should stay manual when 8 Hrs Pay is unset')
+// Typing a daily rate stores Basic as rate x Working Days, and LOP still comes off it
+const dailyRateEarnings = { ...earnings, basic: 600 * attendance.workingDays }
+assert.equal(calcGross(dailyRateEarnings, attendance) - calcGross(earnings, attendance), 600 * 26 - earnings.basic, 'Basic from 8 Hrs Pay should flow into gross')
+assert.ok(calcLop(dailyRateEarnings, attendance) > 0, 'LOP must still be deducted when Basic comes from 8 Hrs Pay')
 
-// LOP must not be double-deducted once 8 Hrs Pay already excludes LOP days from Basic Pay
-assert.equal(calcLop(earnings, withDailyRate), 0, 'LOP deduction should be skipped once 8 Hrs Pay already excludes LOP days')
+// Weekly off auto-fill: Nov 2026 starts on a Sunday (5), Dec 2026 has 4, Feb 2026 has 4
+assert.equal(countSundays(10, 2026), 5, 'November 2026 has 5 Sundays')
+assert.equal(countSundays(11, 2026), 4, 'December 2026 has 4 Sundays')
+assert.equal(countSundays(1, 2026), 4, 'February 2026 has 4 Sundays')
 
-const grossWithDailyRate = calcGross(earnings, withDailyRate)
-assert.equal(
-  grossWithDailyRate,
-  600 * calcDaysPresent(attendance) + earnings.hra + earnings.conveyance + 500 + earnings.incentive + earnings.specialAllowance + earnings.canteenAllowance,
-  'Gross should reflect the auto-derived Basic Pay once 8 Hrs Pay is set'
-)
+// Working days follow the calendar, including leap years
+assert.equal(daysInMonth(1, 2026), 28, 'February 2026 has 28 days')
+assert.equal(daysInMonth(1, 2028), 29, 'February 2028 is a leap month')
+assert.equal(daysInMonth(10, 2026), 30, 'November has 30 days')
+assert.equal(daysInMonth(11, 2026), 31, 'December has 31 days')
 
 console.log('payroll self-check: all assertions passed')
