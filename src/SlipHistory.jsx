@@ -1,3 +1,5 @@
+import SavedSlipActions from './SavedSlipActions.jsx'
+
 export default function SlipHistory({ employee, slips, onOpen, onDelete, onBack, onNew }) {
   return (
     <div className="panel">
@@ -18,6 +20,7 @@ export default function SlipHistory({ employee, slips, onOpen, onDelete, onBack,
               <td>₹ {(s.netPay ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
               <td className="row-actions">
                 <button className="link" onClick={() => onOpen(s.id)}>Open</button>
+                <SavedSlipActions employee={employee} slip={s} />
                 <button className="link danger" onClick={() => onDelete(s.id)}>Delete</button>
               </td>
             </tr>

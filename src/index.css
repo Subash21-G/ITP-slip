@@ -156,6 +156,14 @@ body {
 }
 .link:hover { text-decoration: underline; }
 .link.danger { color: #b42318; }
+.link:disabled { color: var(--muted); opacity: .5; cursor: not-allowed; text-decoration: none; }
+
+.panel-tools { display: flex; align-items: center; gap: 8px; }
+.panel-tools select { width: auto; padding: 7px 8px; font-size: 13px; }
+.panel-tools .btn { margin-left: 4px; }
+
+/* Off-screen copy of a payslip, rendered only while it is turned into a PDF. */
+.offscreen { position: fixed; left: -10000px; top: 0; width: 820px; }
 .history-links { list-style: none; padding: 0; margin: 0; }
 .history-links li { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .history-links li:last-child { border-bottom: none; }

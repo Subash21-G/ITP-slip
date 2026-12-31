@@ -1,2 +1,4 @@
 node_modules
 dist
+# payroll data: salaries and personal details, keep out of git
+data

@@ -1,17 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { shareSlipPdf } from './shareSlip.js'
 import { numberToWords } from './numberToWords.js'
-import { calcOtPay, calcLop, calcGross, calcPf, calcTotalDeductions, calcDaysPresent, countSundays, daysInMonth } from './payroll.js'
+import { calcOtPay, calcOtRate, calcLop, calcGross, calcTotalDeductions, calcNetPay, calcDaysPresent, countSundays, daysInMonth, MONTHS, YEARS } from './payroll.js'
 
-const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-]
-const CURRENT_YEAR = new Date().getFullYear()
-const YEARS = Array.from({ length: 5 }, (_, i) => CURRENT_YEAR - 2 + i)
-
-const initialAttendance = { workingDays: 30, paidLeave: 0, lopDays: 0, otHours: 0, otRate: 0 }
-const initialEarnings = { basic: 0, hra: 0, conveyance: 0, incentive: 0, specialAllowance: 0, canteenEnabled: false, canteenDays: 0, canteenRate: 0, canteenAllowance: 0 }
-const initialDeductions = { pfPercent: 0, esi: 0, loanRecovery: 0, canteenEnabled: false, canteenDeduction: 0, uniformDeduction: 0 }
+const initialAttendance = { workingDays: 30, paidLeave: 0, lopDays: 0, otHours: 0, totalAdvance: 0 }
+const initialEarnings = { basic: 0, incentive: 0, specialAllowance: 0, canteenEnabled: false, canteenDays: 0, canteenRate: 0, canteenAllowance: 0 }
+const initialDeductions = { loanRecovery: 0 }
 
 const round2 = (n) => Math.round(n * 100) / 100
 
@@ -75,17 +69,17 @@ export default function Payslip({ employee, initialSlip, onSave, onBack }) {
     setAttendance((a) => ({ ...a, workingDays: daysInMonth(i, y), paidLeave: countSundays(i, y) }))
   }
 
-  const otPay = calcOtPay(attendance)
+  const otPay = calcOtPay(earnings, attendance)
+  const otRate = calcOtRate(earnings, attendance)
   const daysPresent = calcDaysPresent(attendance)
   // Basic Pay and 8 Hrs Pay are one number shown two ways, linked by Working Days.
   const dailyRate = attendance.workingDays > 0 ? round2(earnings.basic / attendance.workingDays) : 0
   const setDailyRate = (v) => setEarn('basic')(round2(v * attendance.workingDays))
   const lopDeduction = useMemo(() => calcLop(earnings, attendance), [earnings, attendance])
   const gross = useMemo(() => calcGross(earnings, attendance), [earnings, attendance])
-  const pfAmount = calcPf(deductions, earnings, attendance)
   const totalDeductions = useMemo(() => calcTotalDeductions(deductions, earnings, attendance), [deductions, earnings, attendance])
 
-  const netPay = gross - totalDeductions
+  const netPay = calcNetPay(earnings, deductions, attendance)
   const netPayWords = `Rupees ${numberToWords(netPay)} Only`
   const month = selMonth && selYear ? `${selMonth} ${selYear}` : ''
 
@@ -94,12 +88,22 @@ export default function Payslip({ employee, initialSlip, onSave, onBack }) {
     onSave({ month, payMode, attendance, earnings, deductions })
   }
 
+  const sheetRef = useRef(null)
+  const [sharing, setSharing] = useState(null) // 'share' | 'download' while the PDF is built
+  const handlePdf = async (mode) => {
+    setSharing(mode)
+    await shareSlipPdf(sheetRef.current, employee, month, mode)
+    setSharing(null)
+  }
+
   return (
-    <div className="sheet">
+    <div className="sheet" ref={sheetRef}>
       <div className="toolbar no-print">
         <button className="btn secondary" onClick={onBack}>← Back</button>
         <button className="btn" onClick={handleSave}>Save Slip</button>
         <button className="btn" onClick={() => window.print()}>Print / Save as PDF</button>
+        <button className="btn" onClick={() => handlePdf('share')} disabled={sharing !== null}>{sharing === 'share' ? 'Preparing…' : 'Share'}</button>
+        <button className="btn" onClick={() => handlePdf('download')} disabled={sharing !== null}>{sharing === 'download' ? 'Preparing…' : 'Download PDF'}</button>
       </div>
 
       <div className="header">
@@ -169,14 +173,20 @@ export default function Payslip({ employee, initialSlip, onSave, onBack }) {
         <tr>
           <td className="label">Overtime (OT) Hours</td>
           <td className="value"><NumberInput value={attendance.otHours} onChange={setA('otHours')} /></td>
-          <td className="label">OT Rate (₹/hr)</td>
-          <td className="value"><NumberInput value={attendance.otRate} onChange={setA('otRate')} /></td>
+          <td className="label">OT Rate (₹/hr) <span className="hint-auto">(auto, 8 Hrs Pay ÷ 8)</span></td>
+          <td className="value readonly">{inr(otRate)}</td>
         </tr>
         <tr>
           <td className="label">8 Hrs Pay (₹/day) <span className="hint-auto">— linked to Basic Pay</span></td>
           <td className="value"><NumberInput value={dailyRate} onChange={setDailyRate} /></td>
+          <td className="label">Total Advance Given (₹)</td>
+          <td className="value"><NumberInput value={attendance.totalAdvance} onChange={setA('totalAdvance')} /></td>
+        </tr>
+        <tr>
           <td className="label">&nbsp;</td>
           <td className="value">&nbsp;</td>
+          <td className="label">Balance Advance <span className="hint-auto">(auto, Total − this month's recovery)</span></td>
+          <td className="value readonly">{inr(attendance.totalAdvance - deductions.loanRecovery)}</td>
         </tr>
       </table>
 
@@ -192,9 +202,7 @@ export default function Payslip({ employee, initialSlip, onSave, onBack }) {
               </td>
               <td className="amt"><NumberInput value={earnings.basic} onChange={setEarn('basic')} /></td>
             </tr>
-            <AmountRow label="House Rent Allowance (HRA)" value={earnings.hra} onChange={setEarn('hra')} />
-            <AmountRow label="Conveyance / Transport Allowance" value={earnings.conveyance} onChange={setEarn('conveyance')} />
-            <tr><td>Overtime Pay (OT hrs × OT rate)</td><td className="amt readonly">{inr(otPay)}</td></tr>
+            <tr><td>Overtime Pay (OT hrs × 1 hr of 8 Hrs Pay)</td><td className="amt readonly">{inr(otPay)}</td></tr>
             <AmountRow label="Production / Performance Incentive" value={earnings.incentive} onChange={setEarn('incentive')} />
             <AmountRow label="Special Allowance" value={earnings.specialAllowance} onChange={setEarn('specialAllowance')} />
             <tr>
@@ -218,27 +226,7 @@ export default function Payslip({ employee, initialSlip, onSave, onBack }) {
         <div>
           <table className="pay">
             <tr><th colSpan="2">Deductions</th></tr>
-            <tr>
-              <td className="nowrap">
-                PF @{' '}
-                <NumberInput className="inline-percent" value={deductions.pfPercent} onChange={setDed('pfPercent')} />% of Basic
-              </td>
-              <td className="amt readonly">{inr(pfAmount)}</td>
-            </tr>
-            <AmountRow label="ESI" note="as per threshold" value={deductions.esi} onChange={setDed('esi')} />
             <AmountRow label="Loan / Advance Recovery" value={deductions.loanRecovery} onChange={setDed('loanRecovery')} />
-            <tr>
-              <td>
-                <label className="row-checkbox">
-                  <input type="checkbox" checked={deductions.canteenEnabled} onChange={(e) => setDed('canteenEnabled')(e.target.checked)} />
-                  Canteen Deduction
-                </label>
-              </td>
-              <td className="amt">
-                <NumberInput value={deductions.canteenDeduction} disabled={!deductions.canteenEnabled} onChange={setDed('canteenDeduction')} />
-              </td>
-            </tr>
-            <AmountRow label="Uniform Deduction" value={deductions.uniformDeduction} onChange={setDed('uniformDeduction')} />
             <tr>
               <td>Loss of Pay <span className="hint-auto">(auto, from LOP days)</span></td>
               <td className="amt readonly">{inr(lopDeduction)}</td>
@@ -268,9 +256,7 @@ export default function Payslip({ employee, initialSlip, onSave, onBack }) {
 
       <div className="notes">
         <p>This document is confidential and intended only for the named employee.</p>
-        <p>Generated on: {new Date().toLocaleDateString('en-IN')}</p>
-        <p>Note: PF/ESI figures and percentages must be set per the employee's actual wage structure and applicable statutory rules.</p>
-      </div>
+        <p>Generated on: {new Date().toLocaleDateString('en-IN')}</p>      </div>
     </div>
   )
 }

@@ -1,5 +1,7 @@
 const inr = (n) => '₹ ' + (n ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
+import SavedSlipActions from './SavedSlipActions.jsx'
+
 export default function Dashboard({ employees, slips, onGoEmployees, onGenerate, onOpenSlip }) {
   const currentMonth = new Date().toLocaleString('en-IN', { month: 'long', year: 'numeric' })
   const monthSlips = slips.filter((s) => s.month === currentMonth)
@@ -55,6 +57,7 @@ export default function Dashboard({ employees, slips, onGoEmployees, onGenerate,
                     <td>{inr(s.netPay)}</td>
                     <td className="row-actions">
                       <button className="link" onClick={() => onOpenSlip(s.employeeId, s.id)}>Open</button>
+                      <SavedSlipActions employee={s.employee} slip={s} />
                     </td>
                   </tr>
                 ))}

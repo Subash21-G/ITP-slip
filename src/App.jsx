@@ -5,7 +5,7 @@ import EmployeeList from './EmployeeList.jsx'
 import EmployeeForm from './EmployeeForm.jsx'
 import Payslip from './Payslip.jsx'
 import SlipHistory from './SlipHistory.jsx'
-import { loadEmployees, saveEmployees, loadSlips, saveSlips, uid } from './storage.js'
+import { loadData, saveData, uid } from './storage.js'
 import { calcNetPay } from './payroll.js'
 
 const PAGE_TITLES = {
@@ -16,15 +16,27 @@ const PAGE_TITLES = {
   slip: 'Payslip',
 }
 
+// numeric: true so code 2 comes before 10, and codes like "ITP-9" before "ITP-10".
+const byCode = (a, b) => String(a.empCode ?? '').localeCompare(String(b.empCode ?? ''), undefined, { numeric: true })
+
 export default function App() {
-  const [employees, setEmployees] = useState(loadEmployees)
-  const [slips, setSlips] = useState(loadSlips)
+  const [employees, setEmployees] = useState([])
+  const [slips, setSlips] = useState([])
+  const [loaded, setLoaded] = useState(false)
   const [view, setView] = useState('dashboard') // dashboard | list | form | slip | history
   const [activeEmployeeId, setActiveEmployeeId] = useState(null)
   const [activeSlipId, setActiveSlipId] = useState(null)
 
-  useEffect(() => saveEmployees(employees), [employees])
-  useEffect(() => saveSlips(slips), [slips])
+  useEffect(() => {
+    loadData()
+      .then((d) => { setEmployees([...(d.employees ?? [])].sort(byCode)); setSlips(d.slips ?? []); setLoaded(true) })
+      .catch(() => alert('Could not load saved data. Start the app with "npm run dev" and reload.'))
+  }, [])
+  // Only save after loading, or the empty starting lists would overwrite the file.
+  useEffect(() => {
+    if (!loaded) return
+    saveData({ employees, slips }).catch(() => alert('Could not save to disk. Your last change is NOT saved.'))
+  }, [employees, slips, loaded])
 
   const activeEmployee = employees.find((e) => e.id === activeEmployeeId) ?? null
   const activeSlip = slips.find((s) => s.id === activeSlipId) ?? null
@@ -43,9 +55,9 @@ export default function App() {
   }
   const handleSaveEmployee = (form) => {
     if (activeEmployeeId) {
-      setEmployees((es) => es.map((e) => (e.id === activeEmployeeId ? { ...e, ...form } : e)))
+      setEmployees((es) => es.map((e) => (e.id === activeEmployeeId ? { ...e, ...form } : e)).sort(byCode))
     } else {
-      setEmployees((es) => [...es, { id: uid(), ...form }])
+      setEmployees((es) => [...es, { id: uid(), ...form }].sort(byCode))
     }
     goList()
   }
@@ -77,6 +89,8 @@ export default function App() {
 
   const sideActive = view === 'dashboard' ? 'dashboard' : 'list'
 
+  if (!loaded) return <div className="main-content">Loading saved data…</div>
+
   return (
     <div className="layout">
       <Sidebar active={sideActive} onNavigate={handleNavigate} />
@@ -101,6 +115,7 @@ export default function App() {
             <>
               <EmployeeList
                 employees={employees}
+                slips={slips}
                 onAdd={handleAddEmployee}
                 onEdit={handleEditEmployee}
                 onDelete={handleDeleteEmployee}
